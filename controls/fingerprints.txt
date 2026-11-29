@@ -2,11 +2,11 @@
 # لا يُحرَّر يدوياً. وَلِّده بـ: python3 tools/check_controls.py --update
 # تحديثه فعل متعمّد يظهر في المراجعة — وهذا هو الغرض منه.
 
-b6844d6a16cb6c849d950cd42b908dc49d3d6831333a66f8535715e57efb9238  .github/workflows/build.yml
+a28a5c77a81cf5c45eea4643a90605caadbcdd6ba708b31161fd26a76873aaf3  .github/workflows/build.yml
 9540bf0db3380be0552ec09145e8223c7320436978628d9c3a5dcbf7b9424b5e  .github/workflows/controls.yml
 d7a86c2442ebab8b97d5f1fb45b57aaef4c3eeeb82112463507e331564ed9f34  .github/workflows/mirror.yml
 f783312d32c6f04e1ef7b7fa762b5bd054eac6bd61994e3830e4680b70cf3934  .github/workflows/preview.yml
-639c1ec44ffe9bd4a12775912d5e9d9b9ed7d0ada7d2a573d806e2cb12cdc6b7  .github/workflows/rollback.yml
+16fb70866f82bfd13160ee5bc5c0c5a3126ebfbd35da41764994354a79c38533  .github/workflows/rollback.yml
 f5604c88ddd605301a91358f78578ea99ebf47c41ef176f3282cd82923b71646  .github/workflows/schedule.yml
 7a217078c76e268dd049d9ba1d1af979100c9a39cfd9874c202f5bce9fe78b87  ARCHITECTURE.md
 0a9362eb7f830705b32ae8466eba786bb754e57dbc98ebf15c1d2e5aef7fe6e6  BLOG_PLAYBOOK.md
@@ -44,7 +44,7 @@ ea48b0dca0d05ec5e24dabc901718d2434f4bf7c3274cb317ca519431d077a95  tools/check_de
 f3388c6fbebc0b69761e3a34e52c9d4347f9697a954b52e82a35b4902243de97  tools/check_seo.py
 b0cac086b2556bcd612bb54d31f6fced7507f09f598204a2d607dade46fec3a1  tools/generate_cms.py
 1f9ec1b4f77c63d5f7a1d19fdbd94def97cbbe0be0802a1cc152a747dfa08cd3  tools/healthcheck.py
-08d71aa7445fe7b6d938ab9209472f6ff165aa4a318262f7f1181ff19eea9e38  tools/indexnow.py
+a15f13cac1023cb635b520c01a601b465d4640ee2a09d9f40b653aef9ea34422  tools/indexnow.py
 9fecd1389e5028980b4e56c0f177890a6128f6f9bba200bce78c7e9123b6276b  tools/normalize_sitemaps.py
 d2db29721bdf4ec73df466d06edc89ead451c7b0f86f95f48dd534b86f5a37a7  tools/prepare_content.py
 29ff875501f8d524d02823b166d5c64def4fda6345dd8e561d35cb0a07986076  tools/sanitize_preview_htaccess.py
