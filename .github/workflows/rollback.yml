@@ -76,7 +76,13 @@ jobs:
           git -C site archive "$SITE_COMMIT" blog | tar -x -C "$RUNNER_TEMP/restore"
           test -s "$RUNNER_TEMP/restore/blog/index.html"
           mkdir -p site/blog
-          rsync -a --delete "$RUNNER_TEMP/restore/blog/" site/blog/
+          # The site owns the Arabic sitemap when robots.txt lists it directly.
+          sync_options=(-a --delete)
+          if test -f site/blog/sitemap-ar.xml &&
+             grep -Fxq 'Sitemap: https://zero2one.sa/blog/sitemap-ar.xml' site/robots.txt; then
+            sync_options+=(--exclude='/sitemap-ar.xml')
+          fi
+          rsync "${sync_options[@]}" "$RUNNER_TEMP/restore/blog/" site/blog/
           printf '%s\n' "$DEPLOY_ID" > site/blog/rollback-deploy.txt
 
       - name: حارس النطاق

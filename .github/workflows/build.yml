@@ -162,12 +162,19 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p site/blog
-          rsync -a --delete public/ site/blog/
+          # The site owns the Arabic sitemap when robots.txt lists it directly.
+          sync_options=(-a --delete)
+          if test -f site/blog/sitemap-ar.xml &&
+             grep -Fxq 'Sitemap: https://zero2one.sa/blog/sitemap-ar.xml' site/robots.txt; then
+            sync_options+=(--exclude='/sitemap-ar.xml')
+          fi
+          rsync "${sync_options[@]}" public/ site/blog/
 
       - name: تجهيز إخطار IndexNow
         id: indexnow_collect
         run: |
           python3 tools/indexnow.py collect site \
+            --sitemaps-dir public \
             --output "$RUNNER_TEMP/indexnow.json" \
             --deployment-id "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
 

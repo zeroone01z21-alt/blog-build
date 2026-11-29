@@ -108,14 +108,14 @@ def html_path_to_url(path: str, prefix: str) -> str | None:
     return prefix if relative == "." else f"{prefix}{relative}/"
 
 
-def urls_from_sitemaps(repo: Path, config: dict[str, str]) -> set[str]:
+def urls_from_sitemaps(directory: Path, config: dict[str, str]) -> set[str]:
     urls: set[str] = set()
-    for rel in ("blog/sitemap-en.xml", "blog/sitemap-ar.xml"):
-        path = repo / rel
+    for name in ("sitemap-en.xml", "sitemap-ar.xml"):
+        path = directory / name
         try:
             root = ET.parse(path).getroot()
         except (OSError, ET.ParseError) as exc:
-            raise IndexNowError(f"تعذّر قراءة {rel} عند تدوير المفتاح: {exc}") from exc
+            raise IndexNowError(f"تعذّر قراءة {path} عند تدوير المفتاح: {exc}") from exc
         for node in root.findall(f"{{{SITEMAP_NS}}}url"):
             loc = node.find(f"{{{SITEMAP_NS}}}loc")
             if loc is not None and loc.text:
@@ -150,7 +150,8 @@ def preserve_previous_marker(repo: Path, config: dict[str, str]) -> str:
     return previous
 
 
-def collect(repo: Path, output: Path, deployment_id: str) -> int:
+def collect(repo: Path, output: Path, deployment_id: str,
+            *, sitemaps_dir: Path | None = None) -> int:
     config = load_config()
     if not MARKER_RE.fullmatch(deployment_id):
         raise IndexNowError("معرّف النشر غير صالح")
@@ -160,7 +161,7 @@ def collect(repo: Path, output: Path, deployment_id: str) -> int:
         url for path in paths
         if (url := html_path_to_url(path, config["url_prefix"])) is not None
     }
-    inventory = urls_from_sitemaps(repo, config)
+    inventory = urls_from_sitemaps(sitemaps_dir or repo / "blog", config)
     if paths:
         # نرسل الجرد الحالي مع المحذوفات. هذا يعوّض إخطارًا سابقًا تعطل بعد
         # push، ويضمن أن URL المحذوف يبقى حاضرًا في طلب إعادة الزحف.
@@ -290,6 +291,8 @@ def parser() -> argparse.ArgumentParser:
     collect_cmd = commands.add_parser("collect", help="جمع الجرد الحالي والروابط المحذوفة")
     collect_cmd.add_argument("repo", type=Path, help="مستودع الموقع بعد استبدال blog/")
     collect_cmd.add_argument("--output", type=Path, required=True)
+    collect_cmd.add_argument("--sitemaps-dir", type=Path,
+                             help="مجلد الخرائط المولَّدة لجرد IndexNow")
     collect_cmd.add_argument("--deployment-id", required=True,
                              help="معرّف فريد يُستخدم للتحقق من وصول النشر")
     submit_cmd = commands.add_parser("submit", help="إرسال القائمة بعد ظهور النشر")
@@ -303,7 +306,8 @@ def main() -> int:
     args = parser().parse_args()
     try:
         if args.command == "collect":
-            return collect(args.repo.resolve(), args.output.resolve(), args.deployment_id)
+            return collect(args.repo.resolve(), args.output.resolve(), args.deployment_id,
+                           sitemaps_dir=args.sitemaps_dir)
         if args.wait_seconds < 0:
             raise IndexNowError("مهلة الانتظار لا يمكن أن تكون سالبة")
         return submit(args.urls.resolve(), args.wait_seconds, args.dry_run)
