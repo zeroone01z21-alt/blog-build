@@ -393,9 +393,6 @@ def build_config(schema: dict[str, Any], settings: dict[str, Any]) -> dict[str, 
             "all": {
                 "max_file_size": int(schema["bundle"]["max_image_bytes"]),
                 "slugify_filename": True,
-                "transformations": {
-                    "raster_image": {"format": "webp", "quality": 85, "width": 1600, "height": 1600}
-                },
             }
         },
         "collections": [
@@ -430,7 +427,7 @@ def guide_text(schema: dict[str, Any]) -> str:
     error_text = "\n".join(errors)
     tips.append("- **الكلمة المفتاحية:** إن ملأتها ولم ترد في العنوان أو الوصف أو النص.")
     tip_text = "\n".join(tips)
-    max_kib = int(schema["bundle"]["max_image_bytes"]) // 1024
+    max_mib = int(schema["bundle"]["max_image_bytes"]) // (1024 * 1024)
 
     return f"""<!-- مولّد من controls/schema.json؛ لا تعدّل الحدود أو رسائل الأخطاء هنا يدويًا. -->
 # دليل كاتب مدونة ZERO 2 ONE
@@ -509,8 +506,8 @@ def guide_text(schema: dict[str, Any]) -> str:
 
 - ارفع صورة من جهازك، ولا تستخدم خيار رابط خارجي؛ هو معطل.
 - الصيغ المقبولة: {", ".join(schema["bundle"]["image_formats"])}.
-- اللوحة تحوّل الصور النقطية إلى WebP، وتصغّرها إلى حد أقصى 1600×1600،
-  ثم يمنع البناء أي صورة تتجاوز {max_kib} كيلوبايت.
+- تحفظ اللوحة الملف المرفوع بأبعاده وجودته الأصلية حتى {max_mib} ميغابايت للصورة.
+  يعرض المقال الغلاف وصور النص بدقّتها الكاملة.
 - اسم الملف لا يهم: إن كان عربيًا أو فيه مسافات يصحّحه النظام تلقائيًا عند
   النشر، وملفك في اللوحة يبقى كما هو.
 - وصف الصورة إلزامي في كل لغة. صف ما فيها فعلًا بجملة قصيرة؛ لا تكتب

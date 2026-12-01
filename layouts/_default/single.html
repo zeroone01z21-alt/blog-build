@@ -25,14 +25,12 @@
   </header>
 
   {{- with .Params.featured_image }}{{ with $.Resources.GetMatch . }}
-    {{- partial "responsive-image.html" (dict
+    {{- partial "post-image.html" (dict
       "image" .
       "alt" $.Params.featured_image_alt
       "class" "post-cover"
       "loading" "eager"
       "fetchpriority" "high"
-      "preview" true
-      "sizes" "(max-width: 36rem) calc(100vw - 3rem), (max-width: 64rem) 35rem, (max-width: 113rem) calc(16rem + 30vw), 50rem"
     ) }}
   {{- end }}{{ end }}
 

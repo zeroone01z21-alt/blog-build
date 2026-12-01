@@ -30,6 +30,8 @@ async function check(browser,origin,route,width){
   await page.screenshot({path:path.join(report,(route.includes('/ar/')?'ar':'en')+'-reading-'+width+'.png')});
   for(const selector of ['.post-image-preview:has(.post-cover)','.post-body .post-image-preview']){
    const image=page.locator(selector).first();if(!await image.count())continue;await jump(page,selector);const href=await image.getAttribute('href');
+   await image.locator('img').evaluate(e=>e.decode());
+   assert.equal(await image.locator('img').evaluate(e=>e.currentSrc),new URL(href,origin).href,'The inline image uses the full-resolution preview URL');
    await image.click();const dialog=page.locator('.z2o-viewer[open]');assert.equal(await dialog.count(),1);
    assert.equal(await dialog.locator('[data-img]').getAttribute('src'),href);await dialog.locator('[data-img]').evaluate(e=>e.decode());
    assert.equal(await dialog.locator('[data-img]').getAttribute('alt'),await image.locator('img').getAttribute('alt'));
@@ -48,6 +50,6 @@ async function check(browser,origin,route,width){
  for(const route of [routes[0],routes[1],routes[2],routes[0]]){await page.evaluate(url=>barba.go(url),route);await settled(page,route);await ready(page);assert.equal(await page.evaluate(()=>window.__articleWarm),1);assert.equal(await page.locator('.z2o-viewer').count(),1);await jump(page,'.post-image-preview');await page.locator('.post-image-preview').first().click();assert.equal(await page.locator('.z2o-viewer[open]').count(),1);await page.keyboard.press('Escape');}
  await ctx.close();console.log('PASS site → article and repeated warm preview lifecycle');
  const plain=await browser.newContext({javaScriptEnabled:false,viewport:{width:440,height:1000}});await isolate(plain,origin);const p=await plain.newPage();
- for(const route of routes){await p.goto(origin+route);await p.locator('.post-toc-summary').click();assert.ok((await p.locator('.post-toc-nav a').count())>0);assert.ok((await p.locator('.post-image-preview').first().getAttribute('href')).endsWith('.webp'));}
+ for(const route of routes){await p.goto(origin+route);await p.locator('.post-toc-summary').click();assert.ok((await p.locator('.post-toc-nav a').count())>0);assert.ok(new URL(await p.locator('.post-image-preview').first().getAttribute('href'),origin).pathname.endsWith('.webp'));}
  await plain.close();console.log('PASS no-JS contents disclosure and original image links');
 }finally{await browser.close();srv.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -7,6 +7,11 @@ name: preview
 
 on:
   workflow_dispatch:
+    inputs:
+      media_only:
+        description: تحديث إعدادات رفع الصور في لوحة الكاتب فقط
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,6 +35,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: المحتوى
+        if: ${{ !inputs.media_only }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: zeroone01z21-alt/blog-content
@@ -39,6 +45,7 @@ jobs:
         run: python3 tools/check_controls.py
 
       - name: تدقيق المحتوى
+        if: ${{ !inputs.media_only }}
         run: python3 tools/check_content.py .content-src/content
 
       - name: إيقاف النشر إن لم يكتمل OAuth
@@ -75,6 +82,7 @@ jobs:
           PY
 
       - name: تثبيت Hugo ببصمة الإصدار
+        if: ${{ !inputs.media_only }}
         run: |
           set -euo pipefail
           archive="hugo_extended_${HUGO_VERSION}_linux-amd64.tar.gz"
@@ -85,9 +93,11 @@ jobs:
           hugo version
 
       - name: تجهيز المحتوى دون المؤرشف
+        if: ${{ !inputs.media_only }}
         run: python3 tools/prepare_content.py .content-src/content
 
       - name: بناء المعاينة مع المسودات
+        if: ${{ !inputs.media_only }}
         run: |
           set -euo pipefail
           hugo --gc --minify --buildDrafts \
@@ -98,6 +108,7 @@ jobs:
           test -s preview-public/index.html
 
       - name: فحص noindex وروابط المعاينة
+        if: ${{ !inputs.media_only }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -141,6 +152,7 @@ jobs:
           python3 tools/check_budgets.py preview-public
 
       - name: تجهيز جذر المعاينة والمدونة واللوحة
+        if: ${{ !inputs.media_only }}
         run: |
           set -euo pipefail
           stage="$RUNNER_TEMP/preview-stage"
@@ -177,8 +189,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends lftp
 
-      - name: الرفع إلى نطاق المعاينة وتنظيف Header القديم
+      - name: الرفع إلى نطاق المعاينة
         env:
+          MEDIA_ONLY: ${{ inputs.media_only }}
           PREVIEW_FTP_HOST: ${{ secrets.PREVIEW_FTP_HOST }}
           PREVIEW_FTP_USER: ${{ secrets.PREVIEW_FTP_USER }}
           PREVIEW_FTP_PASSWORD: ${{ secrets.PREVIEW_FTP_PASSWORD }}
@@ -236,6 +249,50 @@ jobs:
               bye
             "
           python3 tools/sanitize_preview_htaccess.py "$protection"
+
+          if [ "$MEDIA_ONLY" = "true" ]; then
+            remote_config="${remote_dir%/}/admin/config.yml"
+            current="$RUNNER_TEMP/preview-admin-current.yml"
+            updated="$RUNNER_TEMP/preview-admin-updated.yml"
+            verified="$RUNNER_TEMP/preview-admin-verified.yml"
+            # Keep the deployed editor and all of its other settings in place.
+            connection="
+                set cmd:fail-exit yes;
+                set net:max-retries 2;
+                set net:timeout 20;
+                set ftp:ssl-force yes;
+                set ftp:ssl-protect-data yes;
+                set ssl:verify-certificate yes;
+                open --user \"${PREVIEW_FTP_USER}\" --env-password \"ftp://${PREVIEW_FTP_HOST}\";
+            "
+            LFTP_PASSWORD="$PREVIEW_FTP_PASSWORD" lftp -c "
+                ${connection}
+                get \"${remote_config}\" -o \"${current}\";
+                bye"
+            python3 - "$current" preview/admin/config.yml "$updated" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          block = re.compile(rb"(?m)^media_libraries:\r?\n(?:[ \t][^\n]*\n)+")
+          live, new, out = map(Path, sys.argv[1:])
+          source = block.findall(new.read_bytes())
+          if len(source) != 1:
+              raise SystemExit("Expected one media_libraries block in the generated config")
+          replacement, count = block.subn(lambda _: source[0], live.read_bytes())
+          if count != 1:
+              raise SystemExit("Expected one media_libraries block in the deployed config")
+          out.write_bytes(replacement)
+          PY
+            LFTP_PASSWORD="$PREVIEW_FTP_PASSWORD" lftp -c "
+                ${connection}
+                set xfer:use-temp-file yes;
+                put \"${updated}\" -o \"${remote_config}\";
+                get \"${remote_config}\" -o \"${verified}\";
+                bye"
+            cmp "$updated" "$verified"
+            exit 0
+          fi
 
           LFTP_PASSWORD="$PREVIEW_FTP_PASSWORD" lftp -c "
               set cmd:fail-exit yes;

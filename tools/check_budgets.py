@@ -14,7 +14,8 @@
 وقاد إلى توصية بتقسيمه. القياس المضغوط الحقيقي كان **17**، والتقسيم كان
 سيضرّ. **قِس ما يعبر السلك.**
 
-المسار الحرج = HTML الصفحة + كل CSS + خط واحد + صورة LCP.
+المسار الحرج = HTML الصفحة + كل CSS + خط واحد + غلاف المقال.
+تجاوز الغلاف كامل الدقة يُسجَّل كتنبيه إذا اجتازت بقية الصفحة الميزانية.
 خط واحد لا كل الخطوط: الصفحة العربية لا تحمّل NeueMontreal والعكس، لأن
 `unicode-range` يمنع المتصفح من جلب ما لا يحتاجه.
 
@@ -24,6 +25,10 @@
 import json
 import os
 import sys
+from html.parser import HTMLParser
+from urllib.parse import unquote, urlsplit
+
+from check_content import load_schema
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -59,6 +64,44 @@ def find_pages(root):
         for f in files:
             if f == "index.html":
                 yield os.path.join(base, f)
+
+
+class PageImages(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.cover = ""
+        self.thumbnails = set()
+        self.in_responsive_picture = False
+
+    @staticmethod
+    def local_path(url):
+        path = unquote(urlsplit(url).path)
+        if url.startswith("/blog/") and ".." not in path.split("/"):
+            return path.removeprefix("/blog/")
+        return ""
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        classes = (attrs.get("class") or "").split()
+        if tag == "picture":
+            self.in_responsive_picture = "responsive-picture" in classes
+        if tag == "img":
+            path = self.local_path(attrs.get("src") or "")
+            if "post-cover" in classes:
+                self.cover = path
+            if self.in_responsive_picture and path:
+                self.thumbnails.add(path)
+        if tag == "source" and self.in_responsive_picture:
+            for candidate in (attrs.get("srcset") or "").split(","):
+                parts = candidate.split()
+                if parts:
+                    path = self.local_path(parts[0])
+                    if path:
+                        self.thumbnails.add(path)
+
+    def handle_endtag(self, tag):
+        if tag == "picture":
+            self.in_responsive_picture = False
 
 
 def main():
@@ -125,44 +168,58 @@ def main():
             problems.append(f"{label}: " + caps["fonts_total"]["error_ar"].replace("{actual}", f"{val/1024:.1f} KB"))
             located.append(("", problems[-1]))
 
-    # 3) كل صورة على حدة
-    cap = caps["single_image"]["max_bytes"]
-    biggest = (0, "")
+    pages = {}
+    thumbnails = set()
+    for page in find_pages(out):
+        images = PageImages()
+        with open(page, encoding="utf-8") as html:
+            images.feed(html.read())
+        pages[page] = images.cover
+        thumbnails.update(images.thumbnails)
+
+    # 3) حد المصغّرات وحد الملفات كاملة الدقة
+    bundle = load_schema()["bundle"]
+    thumbnail_budget = caps["single_image"]
+    original_cap = bundle["max_image_bytes"]
+    image_formats = set(bundle["image_formats"])
+    sizes = {}
     for base, dirs, files in os.walk(out):
         dirs[:] = [d for d in dirs if not d.startswith(".")]
         for f in files:
-            if f.rsplit(".", 1)[-1].lower() in {"jpg", "jpeg", "png", "webp", "avif", "gif"}:
-                size = os.path.getsize(os.path.join(base, f))
-                biggest = max(biggest, (size, f))
-                if size > cap:
-                    problems.append(caps["single_image"]["error_ar"]
-                                    .replace("{name}", f).replace("{actual}", f"{size/1024:.0f} KB"))
-                    located.append((os.path.relpath(os.path.join(base, f), out), problems[-1]))
-    if biggest[0]:
-        print(f"  أكبر صورة      {biggest[0]/1024:6.1f} / {cap/1024:5.0f} KB  "
-              f"{'✅' if biggest[0] <= cap else '❌'}  ({biggest[1]})")
+            if f.rsplit(".", 1)[-1].lower() not in image_formats:
+                continue
+            file = os.path.join(base, f)
+            rel = os.path.relpath(file, out).replace(os.sep, "/")
+            size = sizes[rel] = os.path.getsize(file)
+            if rel in thumbnails:
+                limit = thumbnail_budget["max_bytes"]
+                error = thumbnail_budget["error_ar"]
+            else:
+                limit = original_cap
+                error = bundle["max_image_error_ar"]
+            if size > limit:
+                problems.append(error.replace("{name}", f)
+                                .replace("{actual}", f"{size/1024:.0f} كيلوبايت"))
+                located.append((rel, problems[-1]))
 
     # 4) المسار الحرج لكل صفحة
     cap = caps["critical_path"]["max_bytes"]
     worst = (0, "")
-    for page in find_pages(out):
+    for page, cover_path in pages.items():
         rel = os.path.relpath(page, out)
         font = fonts_ar if rel.startswith("ar" + os.sep) else fonts_en
-        # صورة الغلاف إن وُجدت بجوار الصفحة
-        cover = 0
-        d = os.path.dirname(page)
-        for f in os.listdir(d):
-            if f.rsplit(".", 1)[-1].lower() in {"jpg", "jpeg", "png", "webp", "avif"}:
-                cover = max(cover, os.path.getsize(os.path.join(d, f)))
-        total = transfer(page) + css_total + font + cover
+        before_cover = transfer(page) + css_total + font
+        total = before_cover + sizes.get(cover_path, 0)
         worst = max(worst, (total, rel))
-        if total > cap:
+        if before_cover > cap:
             problems.append(f"{rel}: " + caps["critical_path"]["error_ar"]
                             .replace("{actual}", f"{total/1024:.1f} KB"))
             located.append((rel, problems[-1]))
+        elif total > cap:
+            warnings.append(f"{rel}: الغلاف كامل الدقة يرفع المسار الحرج إلى {total/1024:.1f} KB.")
     if worst[0]:
         print(f"  أثقل مسار حرج  {worst[0]/1024:6.1f} / {cap/1024:5.0f} KB  "
-              f"{'✅' if worst[0] <= cap else '❌'}  ({worst[1]})")
+              f"{'✅' if worst[0] <= cap else '⚠️'}  ({worst[1]})")
 
     if json_out:
         with open(json_out, "w", encoding="utf-8") as fh:
