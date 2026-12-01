@@ -803,5 +803,32 @@ class Contracts(unittest.TestCase):
             self.assertIn(tool, check_controls.GUARDED_FILES, tool)
 
 
+class ImageBudgets(unittest.TestCase):
+    def test_full_size_cover_warns_while_oversized_thumbnail_blocks(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            pages = Path(directory)
+            article = pages / "example"
+            article.mkdir()
+            (article / "index.html").write_text(
+                '<img class=post-cover src="/blog/example/cover.jpg?v=abc">',
+                encoding="utf-8")
+            (pages / "index.html").write_text(
+                '<picture class=responsive-picture>'
+                '<source srcset="/blog/example/cover-small.webp 480w">'
+                '</picture>', encoding="utf-8")
+            (article / "cover.jpg").write_bytes(b"\0" * (1024 * 1024))
+            thumbnail = article / "cover-small.webp"
+            thumbnail.write_bytes(b"\0" * 100)
+            command = [sys.executable, str(TOOLS / "check_budgets.py"), directory]
+
+            accepted = subprocess.run(command, capture_output=True, text=True, check=True)
+            self.assertIn("الغلاف كامل الدقة", accepted.stdout)
+
+            thumbnail.write_bytes(b"\0" * (512000 + 1))
+            rejected = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(rejected.returncode, 1, rejected.stderr)
+            self.assertIn("المصغّرة «cover-small.webp»", rejected.stdout)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

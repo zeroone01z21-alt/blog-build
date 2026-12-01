@@ -1,0 +1,14 @@
+{{- $image := .image -}}
+{{- $alt := .alt | default "" -}}
+{{- $processable := reflect.IsImageResourceProcessable $image -}}
+{{- /* TIFF needs a browser-compatible encoding. Keep its pixels at source size. */ -}}
+{{- if and $processable (eq $image.MediaType.SubType "tiff") (gt $image.Width 0) -}}
+  {{- $image = $image.Process "png" -}}
+{{- end -}}
+{{- /* A replacement can keep the same filename. Version the URL for immutable caches. */ -}}
+{{- $url := printf "%s?v=%s" $image.RelPermalink (crypto.SHA256 $image.Content) -}}
+<a class="post-image-preview z2o-evidence" href="{{ $url }}" data-z2o-viewer data-barba-prevent aria-label="{{ T "imagePreview" }}{{ with $alt }}: {{ . }}{{ end }}">
+  <img class="{{ .class }}" src="{{ $url }}" alt="{{ $alt }}"
+       {{ if and $processable (gt $image.Width 0) }}width="{{ $image.Width }}" height="{{ $image.Height }}"{{ end }}
+       loading="{{ .loading }}" decoding="async"{{ with .fetchpriority }} fetchpriority="{{ . }}"{{ end }}>
+</a>

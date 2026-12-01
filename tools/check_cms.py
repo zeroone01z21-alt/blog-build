@@ -268,9 +268,8 @@ def main() -> int:
     media = config.get("media_libraries", {}).get("all", {})
     if media.get("max_file_size") != schema["bundle"]["max_image_bytes"]:
         problems.append("حد حجم الصور لا يطابق المخطط")
-    transform = media.get("transformations", {}).get("raster_image", {})
-    if transform.get("format") != "webp" or transform.get("width") != 1600 or transform.get("height") != 1600:
-        problems.append("ضغط الصور في المتصفح غير مضبوط")
+    if media.get("transformations"):
+        problems.append("يجب حفظ ملفات الصور في اللوحة بلا تحويل أو تغيير أبعاد")
 
     if problems:
         print(f"  ❌ فحص لوحة الكاتب فشل — {len(problems)} مشكلة")

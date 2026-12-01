@@ -51,14 +51,14 @@
     },
     {
       "id": "single_image",
-      "label_ar": "أي صورة مفردة",
+      "label_ar": "أي مصغّرة مفردة",
       "includes": [
         "image"
       ],
       "max_bytes": 512000,
       "max_label": "500 KB",
       "on_exceed": "fail",
-      "error_ar": "الصورة «{name}» حجمها {actual} والحد 500 كيلوبايت."
+      "error_ar": "المصغّرة «{name}» حجمها {actual} والحد 500 كيلوبايت."
     },
     {
       "id": "css_total",
