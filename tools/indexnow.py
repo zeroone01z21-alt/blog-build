@@ -20,6 +20,9 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import indexing_policy  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "controls" / "indexnow.json"
 KEY_RE = re.compile(r"^[A-Za-z0-9-]{8,128}$")
@@ -110,8 +113,10 @@ def html_path_to_url(path: str, prefix: str) -> str | None:
 
 def urls_from_sitemaps(directory: Path, config: dict[str, str]) -> set[str]:
     urls: set[str] = set()
-    for name in ("sitemap-en.xml", "sitemap-ar.xml"):
-        path = directory / name
+    # لغة ممنوعة من الفهرسة (tools/indexing_policy.py) بلا خريطة، فلا جرد لها.
+    # أما روابطها المتغيّرة فتُرسل مرة: ليرى محرك البحث الـnoindex الجديد.
+    for lang in indexing_policy.indexed_languages():
+        path = directory / f"sitemap-{lang}.xml"
         try:
             root = ET.parse(path).getroot()
         except (OSError, ET.ParseError) as exc:

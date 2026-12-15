@@ -23,6 +23,9 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import indexing_policy  # noqa: E402
+
 
 NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
 ET.register_namespace("", NS)
@@ -71,20 +74,58 @@ def validate_url(value: str, prefix: str) -> None:
         fail(f"رابط خارج نطاق الخريطة أو غير صالح: {value}")
 
 
+def drop_unindexed_languages(output: Path) -> None:
+    """Remove the sitemap of every language kept out of search engines.
+
+    A sitemap is an invitation to index; a language under noindex
+    (tools/indexing_policy.py) must not send one. Hugo still writes an index
+    entry and a file for it, so both are removed here, before validation.
+    Idempotent: a second run finds neither.
+    """
+    blocked = indexing_policy.noindex_languages()
+    if not blocked:
+        return
+    index_path = output / "sitemap.xml"
+    tree = read_xml(index_path)
+    root = tree.getroot()
+    changed = False
+    for node in list(root.findall(f"{{{NS}}}sitemap")):
+        loc = node.find(f"{{{NS}}}loc")
+        current = (loc.text or "").strip() if loc is not None else ""
+        if any(current.endswith(f"{lang}/sitemap.xml") or current.endswith(f"sitemap-{lang}.xml")
+               for lang in blocked):
+            root.remove(node)
+            changed = True
+    for lang in blocked:
+        for rel in (f"{lang}/sitemap.xml", f"sitemap-{lang}.xml"):
+            target = output / rel
+            if target.is_file() and not target.is_symlink():
+                target.unlink()
+                changed = True
+    if changed:
+        mode = index_path.stat().st_mode & 0o777
+        tree.write(index_path, encoding="utf-8", xml_declaration=True)
+        os.chmod(index_path, mode)
+        print(f"  🚫 بلا خريطة للغة الممنوعة من الفهرسة: {', '.join(blocked)}")
+
+
 def validate_and_rewrite(output: Path) -> None:
     if not output.is_dir() or output.is_symlink():
         fail(f"مجلد المخرج غير صالح: {output}")
+
+    drop_unindexed_languages(output)
+    languages = indexing_policy.indexed_languages()
 
     index_path = output / "sitemap.xml"
     index_tree = read_xml(index_path)
     index_mode = index_path.stat().st_mode & 0o777
     index_locations = sitemap_locations(index_tree, "sitemapindex")
     index_nodes = index_tree.getroot().findall(f"{{{NS}}}sitemap")
-    if len(index_nodes) != len(LANGUAGES):
-        fail(f"فهرس الخرائط يجب أن يحوي خريطتين، الموجود {len(index_nodes)}")
+    if len(index_nodes) != len(languages):
+        fail(f"فهرس الخرائط يجب أن يحوي {len(languages)} خريطة، الموجود {len(index_nodes)}")
 
-    old_suffixes = {lang: f"{lang}/sitemap.xml" for lang in LANGUAGES}
-    new_names = {lang: f"sitemap-{lang}.xml" for lang in LANGUAGES}
+    old_suffixes = {lang: f"{lang}/sitemap.xml" for lang in languages}
+    new_names = {lang: f"sitemap-{lang}.xml" for lang in languages}
 
     # A second run sees the already-normalized index and destination files.
     normalized_prefixes = []
@@ -92,7 +133,7 @@ def validate_and_rewrite(output: Path) -> None:
         for lang, name in new_names.items():
             if location.endswith(name):
                 normalized_prefixes.append(location[: -len(name)])
-    if len(normalized_prefixes) == len(LANGUAGES):
+    if len(normalized_prefixes) == len(languages):
         if len(set(normalized_prefixes)) != 1:
             fail("روابط الخرائط المطبّعة لا تشترك في جذر واحد")
         for suffix in old_suffixes.values():
@@ -118,7 +159,7 @@ def validate_and_rewrite(output: Path) -> None:
         prefix_by_language[lang] = matches[0][: -len(suffix)]
     if len(set(prefix_by_language.values())) != 1:
         fail("خرائط اللغات لا تشترك في جذر URL واحد")
-    prefix = prefix_by_language["en"]
+    prefix = next(iter(prefix_by_language.values()))
     validate_url(prefix, prefix)
     if not prefix.endswith("/"):
         fail("جذر الخرائط يجب أن ينتهي بشرطة مائلة")
@@ -172,10 +213,8 @@ def validate_and_rewrite(output: Path) -> None:
     except OSError:
         fail("مجلد en يحوي مخرجات غير متوقعة بعد نقل الخريطة")
 
-    print(
-        "  ✅ نُقلت خرائط اللغات إلى sitemap-en.xml وsitemap-ar.xml "
-        "في جذر المدونة"
-    )
+    moved = " و".join(new_names.values())
+    print(f"  ✅ نُقلت خرائط اللغات المفهرسة إلى {moved} في جذر المدونة")
 
 
 def main() -> int:

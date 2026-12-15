@@ -10,6 +10,9 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlparse
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import indexing_policy  # noqa: E402
+
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "controls" / "indexnow.json"
@@ -121,12 +124,13 @@ def validate_sitemap_index(public: Path, config: dict[str, str], check: Check) -
         child_text(node, f"{{{SITEMAP_NS}}}loc")
         for node in root.findall(f"{{{SITEMAP_NS}}}sitemap")
     }
+    # اللغة الممنوعة من الفهرسة (tools/indexing_policy.py) لا خريطة لها.
     expected = {
-        f'{config["url_prefix"]}sitemap-en.xml',
-        f'{config["url_prefix"]}sitemap-ar.xml',
+        f'{config["url_prefix"]}sitemap-{lang}.xml'
+        for lang in indexing_policy.indexed_languages()
     }
     check.require(locations == expected,
-                  f"فهرس الخرائط لا يطابق اللغتين: {sorted(locations)}")
+                  f"فهرس الخرائط لا يطابق اللغات المفهرسة: {sorted(locations)}")
 
 
 def validate_language_sitemap(
@@ -282,10 +286,26 @@ def main() -> int:
     if not public.is_dir():
         return report(check)
 
-    required = [
-        "index.xml", "ar/index.xml", "sitemap.xml",
-        "sitemap-en.xml", "sitemap-ar.xml",
+    indexed = indexing_policy.indexed_languages()
+    blocked = indexing_policy.noindex_languages()
+    required = ["index.xml", "ar/index.xml", "sitemap.xml"] + [
+        f"sitemap-{lang}.xml" for lang in indexed
     ]
+    for lang in blocked:
+        check.require(not (public / f"sitemap-{lang}.xml").exists(),
+                      f"خريطة للغة ممنوعة من الفهرسة: sitemap-{lang}.xml")
+        # كل صفحة بلغة ممنوعة تحمل noindex: الخريطة الغائبة وحدها لا تكفي،
+        # فجوجل يصل إلى الصفحة من أي رابط.
+        folder = public if lang == "en" else public / lang
+        for page in sorted(folder.rglob("index.html")):
+            rel = page.relative_to(public)
+            if lang == "en" and rel.parts[0] == "ar":
+                continue
+            text = page.read_text(encoding="utf-8", errors="replace")
+            robots = re.search(
+                r'<meta\s+name=["\']?robots["\']?\s+content=["\']?([^"\'>]*)', text, re.I)
+            check.require(bool(robots and "noindex" in robots.group(1).lower()),
+                          f"صفحة بلغة ممنوعة بلا noindex: {rel.as_posix()}")
     for rel in required:
         check.require((public / rel).is_file(), f"مخرج فهرسة مفقود: {rel}")
     check.require(not (public / "en" / "index.html").exists(),
@@ -300,21 +320,26 @@ def main() -> int:
         return report(check)
 
     validate_sitemap_index(public, config, check)
-    en_urls, en_translations = validate_language_sitemap(
-        public / "sitemap-en.xml", f'{config["url_prefix"]}sitemap-en.xml',
-        "en", config, check)
-    ar_urls, ar_translations = validate_language_sitemap(
-        public / "sitemap-ar.xml", f'{config["url_prefix"]}sitemap-ar.xml',
-        "ar", config, check)
-    translations = {**en_translations, **ar_translations}
+    urls: dict[str, set[str]] = {"en": set(), "ar": set()}
+    translations: dict[str, dict[str, str]] = {}
+    for lang in indexed:
+        urls[lang], found = validate_language_sitemap(
+            public / f"sitemap-{lang}.xml", f'{config["url_prefix"]}sitemap-{lang}.xml',
+            lang, config, check)
+        translations.update(found)
+    en_urls, ar_urls = urls["en"], urls["ar"]
     validate_reciprocal_translations(en_urls, ar_urls, translations, check)
-    en_items = validate_rss(public / "index.xml", "en", en_urls, config, check)
-    ar_items = validate_rss(public / "ar" / "index.xml", "ar", ar_urls, config, check)
+    # RSS اللغة الممنوعة يبقى للقرّاء، فلا يُطابَق بخريطة غير موجودة.
+    en_items = (validate_rss(public / "index.xml", "en", en_urls, config, check)
+                if "en" in indexed else 0)
+    ar_items = (validate_rss(public / "ar" / "index.xml", "ar", ar_urls, config, check)
+                if "ar" in indexed else 0)
 
     if check.problems:
         return report(check)
+    note = f" · ممنوعة من الفهرسة: {', '.join(blocked)}" if blocked else ""
     print(f"  ✅ الفهرسة سليمة — EN {len(en_urls)} URL/{en_items} RSS · "
-          f"AR {len(ar_urls)} URL/{ar_items} RSS · IndexNow جاهز")
+          f"AR {len(ar_urls)} URL/{ar_items} RSS · IndexNow جاهز{note}")
     return 0
 
 

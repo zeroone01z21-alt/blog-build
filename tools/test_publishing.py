@@ -830,5 +830,50 @@ class ImageBudgets(unittest.TestCase):
             self.assertIn("المصغّرة «cover-small.webp»", rejected.stdout)
 
 
+class IndexingPolicy(unittest.TestCase):
+    """لغة ممنوعة من الفهرسة: لا خريطة لها ولا جرد (قرار السيو 2026-12-15)."""
+
+    def test_reads_the_real_switch(self):
+        import indexing_policy
+        self.assertEqual(indexing_policy.noindex_languages(), ("ar",))
+        self.assertEqual(indexing_policy.indexed_languages(), ("en",))
+
+    def test_empty_list_restores_everything(self):
+        import indexing_policy
+        with tempfile.TemporaryDirectory() as tmp:
+            toml = Path(tmp) / "hugo.toml"
+            toml.write_text("[params]\n  noindexLanguages = []\n", encoding="utf-8")
+            self.assertEqual(indexing_policy.noindex_languages(toml), ())
+            self.assertEqual(indexing_policy.indexed_languages(toml), ("en", "ar"))
+            toml.write_text("[params]\n  organization = 'x'\n", encoding="utf-8")
+            self.assertEqual(indexing_policy.noindex_languages(toml), ())
+
+    def test_normalizer_drops_the_blocked_language_sitemap_and_is_repeatable(self):
+        import normalize_sitemaps
+        ns = "http://www.sitemaps.org/schemas/sitemap/0.9"
+        url = lambda loc: f"<url><loc>{loc}</loc></url>"
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "en").mkdir()
+            (out / "ar").mkdir()
+            (out / "sitemap.xml").write_text(
+                f'<sitemapindex xmlns="{ns}">'
+                "<sitemap><loc>https://zero2one.sa/blog/en/sitemap.xml</loc></sitemap>"
+                "<sitemap><loc>https://zero2one.sa/blog/ar/sitemap.xml</loc></sitemap>"
+                "</sitemapindex>", encoding="utf-8")
+            (out / "en" / "sitemap.xml").write_text(
+                f'<urlset xmlns="{ns}">{url("https://zero2one.sa/blog/a/")}</urlset>', encoding="utf-8")
+            (out / "ar" / "sitemap.xml").write_text(
+                f'<urlset xmlns="{ns}">{url("https://zero2one.sa/blog/ar/a/")}</urlset>', encoding="utf-8")
+            for _ in range(2):
+                normalize_sitemaps.validate_and_rewrite(out)
+            index = (out / "sitemap.xml").read_text(encoding="utf-8")
+            self.assertIn("sitemap-en.xml", index)
+            self.assertNotIn("sitemap-ar.xml", index)
+            self.assertTrue((out / "sitemap-en.xml").is_file())
+            self.assertFalse((out / "sitemap-ar.xml").exists())
+            self.assertFalse((out / "ar" / "sitemap.xml").exists())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
