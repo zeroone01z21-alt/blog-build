@@ -71,6 +71,12 @@ disableDefaultSiteRedirect = true
   page = ['HTML']
 
 [params]
+  # لغات المدونة الممنوعة من الفهرسة مؤقتًا (قرار مسؤول السيو، 2026-12-15):
+  # صفحاتها تبقى على الموقع للزوار، لكن عليها noindex وتغيب عن الخرائط
+  # ولا يُشار إليها بـhreflang. الإعادة = إفراغ القائمة، ويعود كل شيء آليًّا.
+  # لا يُستعمل Disallow في robots.txt عمدًا: يمنع جوجل من رؤية noindex
+  # فتبقى الروابط المفهرسة مسجّلة عنده. المصدر الوحيد: tools/indexing_policy.py
+  noindexLanguages = ['ar']
   organization = 'ZERO 2 ONE'
   organizationId = 'https://zero2one.sa/#organization'
     # نفس خاصية GA4 وحاوية GTM المستخدمتين على الموقع: المدونة جزء من

@@ -1,0 +1,8 @@
+{{- /*
+  صفحة لا تُعرض لمحركات البحث: قائمة فارغة، أو لغة ممنوعة مؤقتًا في
+  params.noindexLanguages (hugo.toml). مصدر واحد لثلاثة مستهلكين:
+  head.html (noindex وhreflang) وlayouts/sitemap.xml. أما مبدّل اللغة للزوّار
+  فيبقى على empty-listing.html وحده: الزائر يصل إلى الصفحة المحجوبة عن جوجل.
+  الاستعمال: partial "unindexed.html" <صفحة> ← true | false
+*/ -}}
+{{- return or (partial "empty-listing.html" .) (in (site.Params.noindexlanguages | default slice) .Lang) -}}
