@@ -169,6 +169,17 @@ jobs:
             sync_options+=(--exclude='/sitemap-ar.xml')
           fi
           rsync "${sync_options[@]}" public/ site/blog/
+          # Only two sitemaps exist now, at the site root (sitemap-en.xml and
+          # sitemap-ar.xml, owned by the site's generate_sitemap.py — SEO lead,
+          # 2026-12-19). Hugo still makes its own; they stay out of the site.
+          rm -f site/blog/sitemap.xml site/blog/sitemap-en.xml site/blog/sitemap-ar.xml
+
+      # ثلاثة مقالات عربية فقط على /ar/<slug>/ بلا /blog/ (قرار السيو
+      # 2026-12-19): ملفات فعلية لا قاعدة .htaccess. القائمة صريحة في hugo.toml
+      # (params.directArticles) وحارس النطاق يسمح بها وحدها خارج blog/.
+      - name: المقالات المباشرة /ar/<slug>/
+        id: direct_articles
+        run: python3 tools/publish_direct.py public site
 
       - name: تجهيز إخطار IndexNow
         id: indexnow_collect
@@ -197,6 +208,9 @@ jobs:
           git config user.name "ZERO 2 ONE"
           git config user.email "01team9639@gmail.com"
           git add blog
+          for d in $(python3 ../tools/indexing_policy.py direct-paths); do
+            if [ -d "$d" ]; then git add -- "$d"; fi
+          done
           git commit -q -m "نشر المدونة — ${REASON}"
           git push -q origin main 2>&1 | sed -E "s#//[^@]*@#//***@#g"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
