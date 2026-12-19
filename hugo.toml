@@ -77,6 +77,10 @@ disableDefaultSiteRedirect = true
   # لا يُستعمل Disallow في robots.txt عمدًا: يمنع جوجل من رؤية noindex
   # فتبقى الروابط المفهرسة مسجّلة عنده. المصدر الوحيد: tools/indexing_policy.py
   noindexLanguages = ['ar']
+  # ثلاثة مقالات عربية فقط تُنشر أيضًا على https://zero2one.sa/ar/<slug>/
+  # وتُفهرَس هناك (قرار السيو 2026-12-19). نسختها تحت /blog/ar/ تبقى noindex.
+  # التوليد: tools/publish_direct.py؛ يُذكر الـslug صراحةً — لا قاعدة تاريخ.
+  directArticles = ['what-is-backlink', 'what-is-seo', 'benefits-of-digital-marketing']
   organization = 'ZERO 2 ONE'
   organizationId = 'https://zero2one.sa/#organization'
     # نفس خاصية GA4 وحاوية GTM المستخدمتين على الموقع: المدونة جزء من

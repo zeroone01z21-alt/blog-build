@@ -29,7 +29,19 @@ import os
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import indexing_policy  # noqa: E402
+
 ALLOWED_PREFIX = "blog/"
+
+
+def allowed_prefixes(prefix):
+    """`blog/` + مجلد كل مقال مباشر مسمّى صراحةً في hugo.toml فقط (ar/<slug>/).
+
+    استثناء ضيّق مقصود (قرار السيو 2026-12-19): لا `ar/` كلها، فصفحات الموقع
+    العربية تبقى محمية. إضافة مقال مباشر = تعديل ظاهر على hugo.toml بمراجعة.
+    """
+    return [prefix] + [f"ar/{slug}/" for slug in indexing_policy.direct_articles()]
 
 
 def changed_paths(repo):
@@ -70,10 +82,11 @@ def main():
         print("  لا تغييرات — لا شيء لنشره")
         return 0
 
-    outside = sorted({p for p in paths if not p.startswith(prefix)})
-    inside = [p for p in paths if p.startswith(prefix)]
+    allowed = tuple(allowed_prefixes(prefix))
+    outside = sorted({p for p in paths if not p.startswith(allowed)})
+    inside = [p for p in paths if p.startswith(allowed)]
 
-    print(f"  داخل {prefix}: {len(inside)} ملف")
+    print(f"  داخل {prefix} (والمقالات المباشرة): {len(inside)} ملف")
 
     if outside:
         print(f"\n  ❌ البناء لمس {len(outside)} ملفًا خارج «{prefix}» — النشر متوقّف\n")

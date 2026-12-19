@@ -83,6 +83,10 @@ jobs:
             sync_options+=(--exclude='/sitemap-ar.xml')
           fi
           rsync "${sync_options[@]}" "$RUNNER_TEMP/restore/blog/" site/blog/
+          # Only two sitemaps exist now, at the site root (sitemap-en.xml and
+          # sitemap-ar.xml, owned by the site's generate_sitemap.py — SEO lead,
+          # 2026-12-19). Hugo still makes its own; they stay out of the site.
+          rm -f site/blog/sitemap.xml site/blog/sitemap-en.xml site/blog/sitemap-ar.xml
           printf '%s\n' "$DEPLOY_ID" > site/blog/rollback-deploy.txt
 
       - name: حارس النطاق

@@ -875,5 +875,49 @@ class IndexingPolicy(unittest.TestCase):
             self.assertFalse((out / "ar" / "sitemap.xml").exists())
 
 
+class DirectArticles(unittest.TestCase):
+    """مقالات `/ar/<slug>/` المباشرة (قرار السيو 2026-12-19)."""
+
+    PAGE = (
+        '<meta name=robots content="noindex, follow">'
+        "<link rel=canonical href=https://zero2one.sa/blog/ar/what-is-seo/>"
+        "<link rel=alternate hreflang=ar href=https://zero2one.sa/blog/ar/what-is-seo/>"
+        "<meta property=og:url content=https://zero2one.sa/blog/ar/what-is-seo/>"
+        '<img src="/blog/ar/what-is-seo/a.webp">'
+        '"image":"https://zero2one.sa/blog/ar/what-is-seo/a.webp"'
+    )
+
+    def test_list_is_explicit_and_exact(self):
+        import indexing_policy
+        self.assertEqual(
+            set(indexing_policy.direct_articles()),
+            {"what-is-backlink", "what-is-seo", "benefits-of-digital-marketing"})
+
+    def test_transform_moves_page_urls_but_not_images(self):
+        import publish_direct
+        out = publish_direct.transform(self.PAGE, "what-is-seo")
+        publish_direct.verify(out, "what-is-seo")
+        self.assertEqual(out.count("https://zero2one.sa/ar/what-is-seo/"), 3)
+        self.assertIn("https://zero2one.sa/blog/ar/what-is-seo/a.webp", out)
+        self.assertIn('src="/blog/ar/what-is-seo/a.webp"', out)
+        self.assertNotIn("noindex", out)
+
+    def test_transform_refuses_a_page_it_does_not_understand(self):
+        import publish_direct
+        with self.assertRaises(publish_direct.DirectError):
+            publish_direct.transform(self.PAGE.replace("noindex", "all"), "what-is-seo")
+        with self.assertRaises(publish_direct.DirectError):
+            publish_direct.transform("<p>x</p>", "what-is-seo")
+
+    def test_scope_guard_allows_only_the_named_directories(self):
+        import check_deploy_scope
+        allowed = tuple(check_deploy_scope.allowed_prefixes("blog/"))
+        self.assertTrue("ar/what-is-seo/index.html".startswith(allowed))
+        self.assertTrue("blog/x".startswith(allowed))
+        self.assertFalse("ar/about/index.html".startswith(allowed))
+        self.assertFalse("ar/index.html".startswith(allowed))
+        self.assertFalse("robots.txt".startswith(allowed))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
